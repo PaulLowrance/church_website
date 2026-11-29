@@ -128,10 +128,10 @@ npm run dev
 | POST | `/api/images` | Admin | Upload image (returns public URL) |
 | GET | `/api/podcast/episodes` | Anonymous | List published episodes |
 | GET | `/api/podcast/episodes/{id}` | Anonymous | Get single episode |
-| POST | `/api/podcast/episodes` | Admin | Create episode (triggers transcription) |
+| POST | `/api/podcast/episodes` | Admin | Create episode (triggers transcription unless `skipTranscription=true`) |
 | PUT | `/api/podcast/episodes/{id}` | Admin | Update episode (re-transcribes if audio replaced) |
 | DELETE | `/api/podcast/episodes/{id}` | Admin | Delete episode |
-| POST | `/api/podcast/episodes/{id}/retry-transcription` | Admin | Re-submit failed transcription (new AssemblyAI job, new cost) |
+| POST | `/api/podcast/episodes/{id}/retry-transcription` | Admin | Start or re-submit transcription when status is `none`/`error` (new AssemblyAI job, new cost) |
 | POST | `/api/podcast/episodes/{id}/retry-summary` | Admin | Re-run LLM summary from saved transcript (new cost) |
 | GET | `/podcast/rss` | Anonymous | Podcast RSS feed |
 | GET | `/api/admin/dashboard` | Admin | Admin dashboard stub |
@@ -186,7 +186,7 @@ Lowercase → Remove special chars → Replace spaces with hyphens → Collapse 
   3. Generates a summary **only if description is empty**, tracking `summary_status` (`none | processing | completed | error`) independently — a failed summary leaves transcript status `completed`.
 - Transcript is exposed on the public podcast page as viewable + downloadable text. The RSS feed references it **only as a download link** in the item description — never inline.
 - **Retries are independent admin actions, each with monetary cost:**
-  - `POST /api/podcast/episodes/{id}/retry-transcription` — re-submits the audio (new AssemblyAI job) only when `transcript_status = error`.
+  - `POST /api/podcast/episodes/{id}/retry-transcription` — submits the audio (new AssemblyAI job) when `transcript_status` is `none` (never transcribed, e.g. imported with `skipTranscription`) or `error`. The admin UI surfaces this as a **Transcribe** button for `none` and **Retry Transcription** for `error`.
   - `POST /api/podcast/episodes/{id}/retry-summary` — re-runs the LLM summary from the saved `.txt` only when transcript is `completed`. A 400 keeps `summary_status = error` with the persisted `summary_error`.
 - Summary generation uses the **LLM Gateway** API (the legacy `summarization`/`summary_type` transcript params are deprecated). See `AssemblyAITranscriptionService`.
 - Auth header is the raw AssemblyAI key with **no `Bearer` prefix** (both STT and LLM Gateway). `/v2/upload` takes **raw binary**, not multipart.

@@ -16,6 +16,7 @@ public class CreatePodcastEpisodeRequest
     public string? SeriesName { get; set; }
     public DateTime PublishedAt { get; set; }
     public string? Tags { get; set; }
+    public bool SkipTranscription { get; set; }
     public IFormFile AudioFile { get; set; } = null!;
     public IFormFile? CoverImageFile { get; set; }
 }
@@ -109,7 +110,9 @@ public class CreatePodcastEpisodeEndpoint(
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
             Tags = ParseTags(req.Tags),
-            TranscriptStatus = TranscriptionStatuses.PendingSubmit,
+            TranscriptStatus = req.SkipTranscription
+                ? TranscriptionStatuses.None
+                : TranscriptionStatuses.PendingSubmit,
             SummaryStatus = TranscriptionStatuses.None
         };
 
@@ -127,7 +130,10 @@ public class CreatePodcastEpisodeEndpoint(
 
         await repo.CreateAsync(episode);
 
-        logger.LogInformation("Saved episode {EpisodeId}, queued for transcription submission.", episode.Id);
+        logger.LogInformation(
+            "Saved episode {EpisodeId}. Transcription {TranscriptionState}.",
+            episode.Id,
+            req.SkipTranscription ? "skipped (can be started later from the admin UI)" : "queued for submission");
 
         var response = new CreatePodcastEpisodeResponse
         {
