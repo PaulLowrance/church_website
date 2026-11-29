@@ -118,6 +118,7 @@ npm run dev
 | Method | Path | Access | Purpose |
 |--------|------|--------|---------|
 | POST | `/api/auth/login` | Anonymous | Login, returns JWT |
+| POST | `/api/auth/change-password` | Admin | Change own password (requires current password) |
 | GET | `/api/pages` | Admin | List all pages |
 | GET | `/api/pages/nav` | Anonymous | List published nav pages |
 | GET | `/api/pages/{slug}` | Anonymous | Get single page (404 if unpublished + anon) |

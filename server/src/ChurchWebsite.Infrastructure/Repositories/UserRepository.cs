@@ -22,4 +22,12 @@ public class UserRepository(DbConnectionFactory factory) : IUserRepository
             "INSERT INTO users (id, username, password_hash, role, created_at) VALUES (@Id, @Username, @PasswordHash, @Role, @CreatedAt)",
             user);
     }
+
+    public async Task UpdatePasswordAsync(Guid userId, string passwordHash)
+    {
+        using var conn = factory.CreateConnection();
+        await conn.ExecuteAsync(
+            "UPDATE users SET password_hash = @passwordHash WHERE id = @userId",
+            new { userId, passwordHash });
+    }
 }

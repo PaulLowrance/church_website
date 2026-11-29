@@ -1,7 +1,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createHead } from '@unhead/vue/client'
-import { Quasar, Dark } from 'quasar'
+import { Quasar, Dark, Notify } from 'quasar'
 import quasarLang from 'quasar/lang/en-US'
 import '@quasar/extras/material-icons/material-icons.css'
 import 'quasar/src/css/index.sass'
@@ -16,7 +16,7 @@ app.use(createPinia())
 app.use(router)
 app.use(createHead())
 app.use(Quasar, {
-  plugins: { Dark },
+  plugins: { Dark, Notify },
   lang: quasarLang,
   config: {
     brand: {
