@@ -30,6 +30,16 @@ public class AuthService(IUserRepository userRepository, IConfiguration configur
         return await userRepository.GetByUsernameAsync(username);
     }
 
+    public async Task<bool> ChangePasswordAsync(string username, string currentPassword, string newPassword)
+    {
+        var user = await userRepository.GetByUsernameAsync(username);
+        if (user is null || !BCrypt.Net.BCrypt.Verify(currentPassword, user.PasswordHash))
+            return false;
+
+        await userRepository.UpdatePasswordAsync(user.Id, BCrypt.Net.BCrypt.HashPassword(newPassword));
+        return true;
+    }
+
     private string GenerateJwtToken(User user)
     {
         var jwtKey = configuration["Jwt:Key"] ?? throw new InvalidOperationException("JWT Key not configured");
