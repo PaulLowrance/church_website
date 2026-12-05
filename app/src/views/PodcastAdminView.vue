@@ -35,6 +35,7 @@ const deleting = ref(false)
 const retryId = ref('')
 const retryTitle = ref('')
 const retryType = ref<'transcription' | 'summary'>('transcription')
+const retryIsNew = ref(false)
 const confirmRetry = ref(false)
 const retrying = ref(false)
 
@@ -55,10 +56,11 @@ async function loadEpisodes() {
   }
 }
 
-function promptRetry(id: string, title: string, type: 'transcription' | 'summary') {
+function promptRetry(id: string, title: string, type: 'transcription' | 'summary', isNew = false) {
   retryId.value = id
   retryTitle.value = title
   retryType.value = type
+  retryIsNew.value = isNew
   confirmRetry.value = true
 }
 
@@ -283,6 +285,16 @@ async function doDelete() {
             <q-td :props="props">
               <div class="q-gutter-xs">
                 <q-btn
+                  v-if="props.row.transcriptStatus === 'none'"
+                  label="Transcribe"
+                  color="primary"
+                  size="sm"
+                  flat
+                  icon="record_voice_over"
+                  aria-label="Start AI transcription for this sermon"
+                  @click="promptRetry(props.row.id, props.row.title, 'transcription', true)"
+                />
+                <q-btn
                   v-if="props.row.transcriptStatus === 'error'"
                   label="Retry Transcription"
                   color="primary"
@@ -344,16 +356,16 @@ async function doDelete() {
     <q-dialog v-model="confirmRetry" persistent>
       <q-card>
         <q-card-section class="row items-center">
-          <q-avatar icon="replay" color="primary" text-color="white" />
+          <q-avatar :icon="retryIsNew ? 'record_voice_over' : 'replay'" color="primary" text-color="white" />
           <span class="q-ml-sm">
-            Retry {{ retryType === 'transcription' ? 'transcription' : 'summarization' }} for
+            {{ retryIsNew ? 'Start' : 'Retry' }} {{ retryType === 'transcription' ? 'transcription' : 'summarization' }} for
             "<strong>{{ retryTitle }}</strong>"?<br />
             <span class="text-caption">This will incur an additional API cost.</span>
           </span>
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat label="Cancel" v-close-popup />
-          <q-btn flat label="Retry" color="primary" :loading="retrying" @click="doRetry" />
+          <q-btn flat :label="retryIsNew ? 'Start' : 'Retry'" color="primary" :loading="retrying" @click="doRetry" />
         </q-card-actions>
       </q-card>
     </q-dialog>

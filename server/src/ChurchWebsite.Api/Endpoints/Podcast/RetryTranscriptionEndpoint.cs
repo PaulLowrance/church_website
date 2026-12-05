@@ -31,9 +31,9 @@ public class RetryTranscriptionEndpoint(
             return;
         }
 
-        if (episode.TranscriptStatus != TranscriptionStatuses.Error)
+        if (episode.TranscriptStatus is not (TranscriptionStatuses.Error or TranscriptionStatuses.None))
         {
-            ThrowError("Transcription can only be retried when it has failed.");
+            ThrowError("Transcription can only be started when it has failed or has not been run yet.");
             return;
         }
 
@@ -43,7 +43,7 @@ public class RetryTranscriptionEndpoint(
         episode.UpdatedAt = DateTime.UtcNow;
         await repo.UpdateAsync(episode);
 
-        logger.LogInformation("Episode {EpisodeId} queued for transcription retry.", episode.Id);
+        logger.LogInformation("Episode {EpisodeId} queued for transcription submission.", episode.Id);
 
         var abbr = PodcastEpisodeMapper.LoadTitleAbbreviations(configuration);
         await Send.ResponseAsync(
