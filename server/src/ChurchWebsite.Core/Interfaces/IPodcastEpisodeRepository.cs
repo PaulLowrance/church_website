@@ -11,6 +11,7 @@ public interface IPodcastEpisodeRepository
     Task<IEnumerable<PodcastEpisode>> GetByTranscriptStatusAsync(string status);
     Task CreateAsync(PodcastEpisode episode);
     Task UpdateAsync(PodcastEpisode episode);
+    Task UpdateCoverImagePathAsync(Guid id, string coverImagePath);
     Task DeleteAsync(Guid id);
     Task<bool> ExistsAsync(Guid id);
     Task<IEnumerable<string>> GetTagsAsync(Guid episodeId);

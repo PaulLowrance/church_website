@@ -133,6 +133,7 @@ npm run dev
 | DELETE | `/api/podcast/episodes/{id}` | Admin | Delete episode |
 | POST | `/api/podcast/episodes/{id}/retry-transcription` | Admin | Start or re-submit transcription when status is `none`/`error` (new AssemblyAI job, new cost) |
 | POST | `/api/podcast/episodes/{id}/retry-summary` | Admin | Re-run LLM summary from saved transcript (new cost) |
+| POST | `/api/admin/podcast/episodes/regenerate-covers` | Admin | Batch re-trigger cover image generation (missing files only; `{"force":true}` rebuilds all placeholders) |
 | GET | `/podcast/rss` | Anonymous | Podcast RSS feed |
 | GET | `/api/admin/dashboard` | Admin | Admin dashboard stub |
 
@@ -177,6 +178,11 @@ Lowercase → Remove special chars → Replace spaces with hyphens → Collapse 
 - Unpublished pages: `404` for anonymous users
 - Admins can view unpublished pages with an orange banner warning
 - `GetPageEndpoint` checks `User.Identity?.IsAuthenticated`
+
+### Sermon Cover Placeholders
+- Episodes without an uploaded cover get a generated SVG placeholder (`SermonPlaceholderImageGenerator` → `uploads/images/sermon-placeholder-{episodeId}_{guid}.svg`), created on episode create and rebuilt on any metadata update while the cover is a placeholder.
+- If generated files are lost from disk (e.g. a wiped local `uploads/` folder) the DB still references them. Re-trigger generation with `POST /api/admin/podcast/episodes/regenerate-covers` (admin UI: **Regenerate Covers** button on Manage Sermons). Default mode rebuilds only covers whose file is missing; `{"force":true}` rebuilds every placeholder (use after changing the generator design). Custom covers with an existing file are never touched; a custom cover whose file is lost is replaced with a placeholder and reported separately in the response.
+- The endpoint is free (no external API calls) and safe to re-run; it updates only `cover_image_path` (not `updated_at`/tags).
 
 ### Sermon Transcription Pipeline (AssemblyAI)
 - On episode create (or audio replacement on update), the backend submits the audio to AssemblyAI and stores the transcript id + `transcript_status` (`none | queued | processing | completed | error`) on the episode.

@@ -96,6 +96,11 @@ public class LocalFileStorageService : IFileStorageService
         return $"{_imagesPublicPath.TrimEnd('/')}/{fileName}";
     }
 
+    public bool ImageFileExists(string filePath)
+    {
+        return !string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath);
+    }
+
     public async Task<string> SaveTranscriptFileAsync(Stream fileStream, string fileName, CancellationToken ct = default)
     {
         var uniqueFileName = MakeUniqueFileName(fileName);
