@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useQuasar } from 'quasar'
 import apiClient from '@/api/client'
 
 interface PodcastEpisode {
@@ -14,6 +15,7 @@ interface PodcastEpisode {
   audioUrl: string
   audioFileName: string
   audioFileSize: number
+  coverImageUrl: string | null
   publishedAt: string
   createdAt: string
   transcriptStatus: string
@@ -24,6 +26,7 @@ interface PodcastEpisode {
 }
 
 const router = useRouter()
+const $q = useQuasar()
 const episodes = ref<PodcastEpisode[]>([])
 const loading = ref(false)
 
@@ -44,20 +47,7 @@ const regenerateTitle = ref('')
 const confirmRegenerate = ref(false)
 const regeneratingSummary = ref(false)
 
-interface CoverRegenerationResult {
-  totalEpisodes: number
-  regenerated: number
-  replacedMissingCustomCovers: number
-  skipped: number
-  failed: number
-  errors: { episodeId: string; title: string; error: string }[]
-}
-
-const confirmRegenerateCovers = ref(false)
-const regenerateCoversForce = ref(false)
-const regeneratingCovers = ref(false)
-const coverRegenResult = ref<CoverRegenerationResult | null>(null)
-const coverRegenError = ref('')
+const regeneratingCoverId = ref('')
 
 async function loadEpisodes() {
   loading.value = true
@@ -114,44 +104,28 @@ async function doRegenerateSummary() {
   }
 }
 
-function promptRegenerateCovers() {
-  regenerateCoversForce.value = false
-  coverRegenResult.value = null
-  coverRegenError.value = ''
-  confirmRegenerateCovers.value = true
+function isPlaceholderCover(row: PodcastEpisode): boolean {
+  return !row.coverImageUrl || row.coverImageUrl.includes('sermon-placeholder')
 }
 
-function describeCoverRegenResult(r: CoverRegenerationResult): string {
-  const parts = [`${r.regenerated} placeholder covers regenerated`]
-  if (r.replacedMissingCustomCovers > 0) {
-    parts.push(`${r.replacedMissingCustomCovers} missing custom covers replaced with placeholders`)
-  }
-  parts.push(`${r.skipped} skipped`)
-  parts.push(`${r.failed} failed`)
-  return `Of ${r.totalEpisodes} sermons: ${parts.join(', ')}.`
-}
-
-async function doRegenerateCovers() {
-  regeneratingCovers.value = true
-  coverRegenResult.value = null
-  coverRegenError.value = ''
+async function regenerateCover(id: string) {
+  regeneratingCoverId.value = id
   try {
-    const response = await apiClient.post<CoverRegenerationResult>(
-      '/admin/podcast/episodes/regenerate-covers',
-      { force: regenerateCoversForce.value },
-      { timeout: 300000 }
-    )
-    coverRegenResult.value = response.data
-    if (response.data.failed > 0) {
-      coverRegenError.value = response.data.errors
-        .map(e => `${e.title}: ${e.error}`)
-        .join('\n')
+    const response = await apiClient.post<PodcastEpisode>(`/podcast/episodes/${id}/regenerate-cover`, {})
+    const row = episodes.value.find(e => e.id === id)
+    if (row) {
+      row.coverImageUrl = response.data.coverImageUrl
     }
-  } catch (error) {
-    console.error('Failed to regenerate cover images', error)
-    coverRegenError.value = 'The request failed. Check the server log for details.'
+    $q.notify({ type: 'positive', message: 'Cover image regenerated from the current title and speaker.' })
+  } catch (error: any) {
+    console.error('Failed to regenerate cover', error)
+    const data = error.response?.data
+    $q.notify({
+      type: 'negative',
+      message: data?.errors?.generalErrors?.[0] || data?.message || 'Failed to regenerate the cover image.'
+    })
   } finally {
-    regeneratingCovers.value = false
+    regeneratingCoverId.value = ''
   }
 }
 
@@ -268,17 +242,7 @@ async function doDelete() {
     <q-card>
       <q-card-section class="row items-center justify-between">
         <div class="text-h5">Manage Sermons</div>
-        <div class="q-gutter-sm">
-          <q-btn
-            label="Regenerate Covers"
-            color="primary"
-            outline
-            icon="imagesmode"
-            aria-label="Regenerate missing sermon cover images"
-            @click="promptRegenerateCovers"
-          />
-          <q-btn label="Create New Sermon" color="positive" @click="createEpisode" />
-        </div>
+        <q-btn label="Create New Sermon" color="positive" @click="createEpisode" />
       </q-card-section>
       <q-separator />
       <q-card-section>
@@ -387,6 +351,22 @@ async function doDelete() {
                   @click="promptRegenerateSummary(props.row.id, props.row.title)"
                 />
                 <q-btn
+                  v-if="isPlaceholderCover(props.row)"
+                  label="Regenerate Cover"
+                  color="primary"
+                  size="sm"
+                  flat
+                  icon="imagesmode"
+                  :loading="regeneratingCoverId === props.row.id"
+                  aria-label="Regenerate this sermon's cover image from its current title and speaker"
+                  @click="regenerateCover(props.row.id)"
+                >
+                  <q-tooltip>
+                    Rebuild the generated cover from the current title/speaker — use after a
+                    title change or speaker-name correction.
+                  </q-tooltip>
+                </q-btn>
+                <q-btn
                   label="Edit"
                   color="primary"
                   size="sm"
@@ -432,46 +412,6 @@ async function doDelete() {
         <q-card-actions align="right">
           <q-btn flat label="Cancel" v-close-popup />
           <q-btn flat :label="retryIsNew ? 'Start' : 'Retry'" color="primary" :loading="retrying" @click="doRetry" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
-
-    <q-dialog v-model="confirmRegenerateCovers" persistent>
-      <q-card style="min-width: 420px; max-width: 560px">
-        <q-card-section class="row items-center">
-          <q-avatar icon="imagesmode" color="primary" text-color="white" />
-          <span class="q-ml-sm">Regenerate sermon cover images?</span>
-        </q-card-section>
-        <q-card-section>
-          <p class="q-mt-none q-mb-sm">
-            Rebuilds generated placeholder covers whose files are missing from storage
-            (for example after the local uploads folder was wiped). Uploaded custom
-            covers are kept when their file exists; a custom cover whose file is lost
-            is replaced with a generated placeholder.
-          </p>
-          <q-toggle
-            v-model="regenerateCoversForce"
-            label="Rebuild all placeholder covers, even if the file exists"
-          />
-          <div class="text-caption q-mb-sm">
-            Use this after changing the placeholder design so every sermon picks up the new look.
-          </div>
-          <q-banner v-if="coverRegenResult" dense class="bg-positive text-white rounded-borders q-mb-sm">
-            {{ describeCoverRegenResult(coverRegenResult) }}
-          </q-banner>
-          <q-banner v-if="coverRegenError" dense class="bg-negative text-white rounded-borders">
-            <pre class="q-ma-none text-caption text-white">{{ coverRegenError }}</pre>
-          </q-banner>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat label="Close" v-close-popup />
-          <q-btn
-            flat
-            label="Regenerate"
-            color="primary"
-            :loading="regeneratingCovers"
-            @click="doRegenerateCovers"
-          />
         </q-card-actions>
       </q-card>
     </q-dialog>
