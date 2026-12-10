@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useQuasar } from 'quasar'
 import apiClient from '@/api/client'
 
 interface PodcastEpisode {
@@ -14,6 +15,7 @@ interface PodcastEpisode {
   audioUrl: string
   audioFileName: string
   audioFileSize: number
+  coverImageUrl: string | null
   publishedAt: string
   createdAt: string
   transcriptStatus: string
@@ -24,6 +26,7 @@ interface PodcastEpisode {
 }
 
 const router = useRouter()
+const $q = useQuasar()
 const episodes = ref<PodcastEpisode[]>([])
 const loading = ref(false)
 
@@ -43,6 +46,8 @@ const regenerateId = ref('')
 const regenerateTitle = ref('')
 const confirmRegenerate = ref(false)
 const regeneratingSummary = ref(false)
+
+const regeneratingCoverId = ref('')
 
 async function loadEpisodes() {
   loading.value = true
@@ -96,6 +101,31 @@ async function doRegenerateSummary() {
     console.error('Failed to regenerate summary', error)
   } finally {
     regeneratingSummary.value = false
+  }
+}
+
+function isPlaceholderCover(row: PodcastEpisode): boolean {
+  return !row.coverImageUrl || row.coverImageUrl.includes('sermon-placeholder')
+}
+
+async function regenerateCover(id: string) {
+  regeneratingCoverId.value = id
+  try {
+    const response = await apiClient.post<PodcastEpisode>(`/podcast/episodes/${id}/regenerate-cover`, {})
+    const row = episodes.value.find(e => e.id === id)
+    if (row) {
+      row.coverImageUrl = response.data.coverImageUrl
+    }
+    $q.notify({ type: 'positive', message: 'Cover image regenerated from the current title and speaker.' })
+  } catch (error: any) {
+    console.error('Failed to regenerate cover', error)
+    const data = error.response?.data
+    $q.notify({
+      type: 'negative',
+      message: data?.errors?.generalErrors?.[0] || data?.message || 'Failed to regenerate the cover image.'
+    })
+  } finally {
+    regeneratingCoverId.value = ''
   }
 }
 
@@ -320,6 +350,22 @@ async function doDelete() {
                   aria-label="Regenerate AI summary for this sermon"
                   @click="promptRegenerateSummary(props.row.id, props.row.title)"
                 />
+                <q-btn
+                  v-if="isPlaceholderCover(props.row)"
+                  label="Regenerate Cover"
+                  color="primary"
+                  size="sm"
+                  flat
+                  icon="imagesmode"
+                  :loading="regeneratingCoverId === props.row.id"
+                  aria-label="Regenerate this sermon's cover image from its current title and speaker"
+                  @click="regenerateCover(props.row.id)"
+                >
+                  <q-tooltip>
+                    Rebuild the generated cover from the current title/speaker — use after a
+                    title change or speaker-name correction.
+                  </q-tooltip>
+                </q-btn>
                 <q-btn
                   label="Edit"
                   color="primary"

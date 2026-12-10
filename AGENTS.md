@@ -133,6 +133,8 @@ npm run dev
 | DELETE | `/api/podcast/episodes/{id}` | Admin | Delete episode |
 | POST | `/api/podcast/episodes/{id}/retry-transcription` | Admin | Start or re-submit transcription when status is `none`/`error` (new AssemblyAI job, new cost) |
 | POST | `/api/podcast/episodes/{id}/retry-summary` | Admin | Re-run LLM summary from saved transcript (new cost) |
+| POST | `/api/podcast/episodes/{id}/regenerate-cover` | Admin | Rebuild one episode's placeholder cover from current metadata (400 if a custom cover file exists) |
+| POST | `/api/admin/podcast/episodes/regenerate-covers` | Admin | Emergency batch cover regeneration, no UI button — script it (missing files only; `{"force":true}` rebuilds all placeholders) |
 | GET | `/podcast/rss` | Anonymous | Podcast RSS feed |
 | GET | `/api/admin/dashboard` | Admin | Admin dashboard stub |
 
@@ -177,6 +179,12 @@ Lowercase → Remove special chars → Replace spaces with hyphens → Collapse 
 - Unpublished pages: `404` for anonymous users
 - Admins can view unpublished pages with an orange banner warning
 - `GetPageEndpoint` checks `User.Identity?.IsAuthenticated`
+
+### Sermon Cover Placeholders
+- Episodes without an uploaded cover get a generated SVG placeholder (`SermonPlaceholderImageGenerator` → `uploads/images/sermon-placeholder-{episodeId}_{guid}.svg`), created on episode create and rebuilt on any metadata update while the cover is a placeholder.
+- **Single episode:** `POST /api/podcast/episodes/{id}/regenerate-cover` rebuilds one placeholder from the episode's current metadata — for title changes or speaker-name corrections made outside the edit form. Returns the updated DTO. Rejects (400) episodes whose custom uploaded cover file exists; a custom cover whose file is lost is replaced with a placeholder. Admin UI: **Regenerate Cover** row button on Manage Sermons (shown only for placeholder covers).
+- **Batch (emergency, deliberately no UI button):** if generated files are lost from disk (e.g. a wiped local `uploads/` folder) the DB still references them. Script `POST /api/admin/podcast/episodes/regenerate-covers` with an admin JWT — e.g. `curl -X POST .../api/admin/podcast/episodes/regenerate-covers -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"force":false}'`. Default mode rebuilds only covers whose file is missing; `{"force":true}` rebuilds every placeholder (use after changing the generator design). Custom covers with an existing file are never touched; a custom cover whose file is lost is replaced with a placeholder and reported separately in the response.
+- Both endpoints are free (no external API calls) and safe to re-run; they update only `cover_image_path` (not `updated_at`/tags).
 
 ### Sermon Transcription Pipeline (AssemblyAI)
 - On episode create (or audio replacement on update), the backend submits the audio to AssemblyAI and stores the transcript id + `transcript_status` (`none | queued | processing | completed | error`) on the episode.

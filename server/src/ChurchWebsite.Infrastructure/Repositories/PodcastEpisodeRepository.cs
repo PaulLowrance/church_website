@@ -144,6 +144,14 @@ public class PodcastEpisodeRepository(DbConnectionFactory factory) : IPodcastEpi
         await SetTagsAsync(episode.Id, episode.Tags);
     }
 
+    public async Task UpdateCoverImagePathAsync(Guid id, string coverImagePath)
+    {
+        using var conn = factory.CreateConnection();
+        await conn.ExecuteAsync(
+            "UPDATE podcast_episodes SET cover_image_path = @coverImagePath WHERE id = @id",
+            new { id, coverImagePath });
+    }
+
     public async Task DeleteAsync(Guid id)
     {
         using var conn = factory.CreateConnection();
