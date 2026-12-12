@@ -174,6 +174,10 @@ test.describe('navigation — mobile drawer', () => {
   test('mobile drawer screenshot', async ({ page }) => {
     await page.getByRole('button', { name: 'Toggle navigation menu' }).click()
     await expect(page.getByRole('menu', { name: 'Mobile navigation menu' })).toBeVisible()
+    // Neutralize any incidental scroll (focus/open side effects) so the viewport
+    // screenshot is position-stable; a low-loaded CI machine once captured a
+    // shifted frame here.
+    await page.evaluate(() => window.scrollTo(0, 0))
     await stabilize(page)
     await expect(page).toHaveScreenshot('nav-mobile-drawer.png', { animations: 'disabled' })
   })

@@ -28,9 +28,39 @@ export const SITE_NAME = 'Brentwood Hills Primitive Baptist Church'
 /**
  * Waits for webfonts (Inter/Spectral from Google Fonts + bundled Material Icons)
  * so text metrics and screenshots are stable.
+ *
+ * `document.fonts.ready` alone is NOT enough: index.html loads Google Fonts via
+ * a `<link ... display=swap>`, and `ready` can resolve while the css2 stylesheet
+ * is still in flight (no @font-face rules known yet) or during the swap window —
+ * captures then show fallback metrics (serif→Georgia reflow), which reads as a
+ * spurious ~2-6% pixel diff. Deterministic order here:
+ *   1. the Google stylesheet element has a parsed CSSStyleSheet attached,
+ *   2. every weight of both families is explicitly loaded via fonts.load(),
+ *   3. the font set reports 'loaded' (idle).
  */
 export async function waitForFonts(page: Page) {
-  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(
+    () => {
+      const link = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).find((l) =>
+        l.href.includes('fonts.googleapis.com'),
+      )
+      return link !== undefined && link.sheet !== null
+    },
+    undefined,
+    { timeout: 20_000 },
+  )
+
+  await page.evaluate(async () => {
+    const faces = ['400', '500', '600', '700'].flatMap((w) => [
+      document.fonts.load(`${w} 1rem Inter`, 'Aa'),
+      document.fonts.load(`${w} 1rem Spectral`, 'Aa'),
+    ])
+    await Promise.all(faces)
+    await document.fonts.ready
+    if (document.fonts.status !== 'loaded') {
+      await document.fonts.ready
+    }
+  })
 }
 
 /**
