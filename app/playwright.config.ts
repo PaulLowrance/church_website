@@ -19,6 +19,8 @@ import { defineConfig, devices } from '@playwright/test'
  */
 export default defineConfig({
   testDir: './e2e',
+  // Aborts in seconds if a REUSED stack has a dead database behind a live Vite.
+  globalSetup: './e2e/global-setup.ts',
   // One shared backend with seeded data — keep tests sequential and isolated.
   fullyParallel: false,
   workers: 1,

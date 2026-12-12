@@ -295,7 +295,10 @@ async function startVite() {
   const out = fs.openSync(logFile, 'w')
   log(`starting Vite dev server on http://localhost:${VITE_PORT} (logs: ${logFile})`)
 
-  viteProcess = spawn('npm', ['run', 'dev'], {
+  // Spawn vite directly (not via `npm run dev`, which interposes npm + sh
+  // wrappers whose SIGTERM does not reliably reach the actual server process).
+  const viteJs = path.join(APP_DIR, 'node_modules', 'vite', 'bin', 'vite.js')
+  viteProcess = spawn(process.execPath, [viteJs], {
     cwd: APP_DIR,
     stdio: ['ignore', out, out],
     env: {
@@ -317,9 +320,16 @@ async function startVite() {
 }
 
 async function main() {
+  // Playwright tears its webServer down with an uncatchable SIGKILL to the whole
+  // process group, so this script's handlers usually never run and the Postgres
+  // container is orphaned. Self-heal: always remove a stale container by name
+  // BEFORE the port checks (child API/Vite processes don't survive the group
+  // kill since they are spawned in-group).
+  spawnSync('docker', ['rm', '-f', PG_CONTAINER_NAME], { stdio: 'ignore' })
+
   for (const [port, label] of [[PG_PORT, 'PostgreSQL'], [API_PORT, 'API'], [VITE_PORT, 'Vite']]) {
     if (!(await portIsFree(port))) {
-      await fail(`Port ${port} (${label}) is already in use. A previous e2e stack may still be running — stop it (docker rm -f ${PG_CONTAINER_NAME}; kill the dotnet/vite processes) or set E2E_PG_PORT/E2E_API_PORT/E2E_VITE_PORT to free ports.`)
+      await fail(`Port ${port} (${label}) is already in use by something other than a stale e2e Postgres container (which was just auto-removed). Stop the conflicting process or set E2E_PG_PORT/E2E_API_PORT/E2E_VITE_PORT to free ports.`)
     }
   }
 

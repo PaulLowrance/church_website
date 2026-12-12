@@ -70,6 +70,7 @@ npm run test:e2e:report     # open the last HTML report
 
 - Chromium only, light color-scheme forced, timezone pinned — snapshots are deterministic on Linux.
 - Screenshot baselines live in `app/e2e/*-snapshots/` and are **committed**. Commit refreshed baselines in the same PR as the visual change.
+- After a run, the throwaway Postgres container may linger (Playwright tears the stack's process group down with SIGKILL). The next run auto-removes it; manually: `docker rm -f churchwebsite-e2e-pg-54330`.
 - Cost safety: e2e tests never create sermons through the UI and never confirm the Transcribe/Retry/Regenerate-Summary dialogs (they open + Cancel only). The e2e API additionally runs with a blank `AssemblyAI__ApiKey` and dead service URLs.
 - If CI rendering ever drifts from local baselines, run the **Tests** workflow via `workflow_dispatch` with `regenerate_e2e_baselines` checked, download the `e2e-baselines` artifact, and commit it.
 
