@@ -10,12 +10,15 @@ Church website for Brentwood Hills Primitive Baptist Church (bhpbc.org), a Primi
 church_website/
 ├── first_prompt.md          # Original project requirements
 ├── docker-compose.yml       # PostgreSQL container only (MVP)
+├── .github/workflows/       # deploy.yml + tests.yml (API integration + e2e on PRs)
 ├── server/                  # .NET 10 backend
 │   ├── ChurchWebsite.slnx
-│   └── src/
-│       ├── ChurchWebsite.Core/          # Entities, interfaces
-│       ├── ChurchWebsite.Infrastructure/ # Dapper, DB, Auth, Repositories
-│       └── ChurchWebsite.Api/           # FastEndpoints, Program.cs
+│   ├── src/
+│   │   ├── ChurchWebsite.Core/          # Entities, interfaces
+│   │   ├── ChurchWebsite.Infrastructure/ # Dapper, DB, Auth, Repositories
+│   │   └── ChurchWebsite.Api/           # FastEndpoints, Program.cs
+│   └── tests/
+│       └── ChurchWebsite.Api.IntegrationTests/ # xUnit + Testcontainers + faked transcription
 └── app/                     # Vue 3 frontend
     ├── src/
     │   ├── views/             # Page views
@@ -23,6 +26,8 @@ church_website/
     │   ├── stores/            # Pinia stores (auth)
     │   ├── router/            # Vue Router
     │   └── api/               # Axios client
+    ├── e2e/                 # Playwright specs, helpers, stack orchestrator, committed *-snapshots/
+    ├── playwright.config.ts
     └── vite.config.ts
 ```
 
@@ -39,7 +44,7 @@ church_website/
 1. **Branching:** Create feature branches from `main`. Do NOT push directly to `main`.
 2. **Commits:** Make focused commits with conventional commit style messages.
 3. **Pull Requests:** Open PRs on GitHub for all feature work.
-4. **Testing:** Smoke test via curl before opening PRs.
+4. **Testing:** CI runs both automated suites on every PR (see **Automated Testing** below). After intentional visual changes, refresh e2e baselines with `npm run test:e2e:update` and commit them in the same PR. Smoke test via curl for quick manual checks.
 
 ## Running Locally
 
@@ -73,6 +78,38 @@ npm run dev
 ```
 
 > Do not run both workflows at once — the AppHost creates its own anonymous Postgres container on a random port, which conflicts with the compose container.
+
+## Automated Testing
+
+Two suites guard against regressions (especially from agentic dependency/security updates). Both run in CI (`.github/workflows/tests.yml`, `ubuntu-24.04`) on PRs + pushes to `main`. **Neither ever calls AssemblyAI — zero transcription/summarization cost.**
+
+### API integration tests — `server/tests/ChurchWebsite.Api.IntegrationTests`
+
+```bash
+dotnet test server/tests/ChurchWebsite.Api.IntegrationTests
+```
+
+- xUnit + FluentAssertions (pinned 7.2.0, Apache-2.0) + `WebApplicationFactory<Program>` + Testcontainers PostgreSQL 16 (a throwaway container per fixture; SSH.NET pinned 2026.0.1 over the vulnerable transitive).
+- `ChurchWebsiteApiFactory` swaps `ITranscriptionService` for `FakeTranscriptionService`, points AssemblyAI URLs at the dead port `http://127.0.0.1:9`, overrides the key via env var, and redirects storage to temp dirs.
+- **Config overrides are applied as `__`-delimited process environment variables, not `ConfigureAppConfiguration`** — Program.cs reads the connection string, JWT, and storage paths from `builder.Configuration` BEFORE `Build()`, where configure callbacks haven't run yet. Env vars also load after user-secrets, so a real local AssemblyAI key can never leak into a test run.
+- Two collections: `Api` (background poller removed → deterministic endpoint tests) and `Pipeline` (real `TranscriptionProcessingService` polling at 1s against the fake). Parallelization disabled; DB reset + uploads cleaned + fake reset before every test.
+- Tests assert the contract the Vue UI relies on: camelCase DTO props, 202-on-episode-create, `{ errors: { key: [msgs] } }` 400 bodies, 401 (not 403) on auth failure, nav/list ordering, filter semantics, RSS enclosure/transcript-link shape.
+
+### UI e2e tests — `app/e2e` (Playwright)
+
+```bash
+cd app
+npm run test:e2e           # boots its own stack via the webServer hook
+npm run test:e2e:update    # refresh baselines after an INTENTIONAL visual change
+npm run test:e2e:report    # open the HTML report
+```
+
+- `e2e/start-stack.mjs` orchestrates the full stack on **fixed ports**: Postgres `54330` (named container `churchwebsite-e2e-pg-54330`), API `5090`, Vite `5190` — deliberately different from every dev workflow so nothing collides. Seeds deterministic pages/episodes (fixed UUIDs, dates, files on disk incl. a committed silent MP3 `e2e/fixtures/silence.mp3`). The e2e API runs with a blank `AssemblyAI__ApiKey` + dead URLs.
+- Chromium-only, `colorScheme: 'light'`, `timezoneId: 'America/Chicago'`, `locale: 'en-US'`, workers=1 → deterministic on Linux (local + CI match).
+- **Pixel baselines are committed** in `app/e2e/*-snapshots/` (`toHaveScreenshot`, `maxDiffPixelRatio: 0.01`, animations disabled) alongside DOM-structure/computed-style assertions (brand colors, fonts, grid columns, radii, aria states).
+- **Cost safety rules for e2e specs:** never create sermons through the UI (no skipTranscription checkbox in PodcastCreateView); never confirm Transcribe / Retry Transcription / Retry Summary / Regenerate Summary dialogs (open + Cancel only); never save the sermon edit form. Presence-only assertions for those buttons. Page CRUD via UI is fine but must clean up after itself (created page: published, Show-in-Nav OFF, deleted at test end).
+- If CI rendering drifts from local baselines: run the **Tests** workflow via `workflow_dispatch` with `regenerate_e2e_baselines` → download the `e2e-baselines` artifact → commit.
+- `reuseExistingServer: !CI` — locally a stack already running on the fixed ports is reused (restart it after aborted runs to re-seed).
 
 ## Authentication
 
@@ -229,6 +266,9 @@ When deploying (e.g. a systemd unit, container, or platform env config), set `As
 7. **LLM Gateway for summaries (not `summarization` param):** The transcript-level `summarization`/`summary_type`/`auto_chapters` params are deprecated. Summaries come from a second call to the LLM Gateway chat-completions API after transcription completes.
 8. **Raw HTTP (not SDK):** AssemblyAI ships Python/Node SDKs only; no .NET SDK, so the API is called directly via `HttpClient`.
 9. **Aspire AppHost for dev (not just compose):** `dotnet run` in the AppHost launches Postgres + API + Vue together. Uses `Aspire.Hosting.PostgreSQL` (postgres + database resources) and `Aspire.Hosting.JavaScript` (`AddViteApp` for the Vue dev server, since `AddNodeApp` is gone in 13.x). Vite proxy target and DB connection string are injected via `WithEnvironment`/`WithReference`. Compose + manual `dotnet run`/`npm run dev` remains as a standalone fallback.
+10. **Testcontainers + faked transcription (not mocks-everywhere or a shared dev DB):** API integration tests boot the real Program.cs against a throwaway PostgreSQL 16 container; only `ITranscriptionService` is swapped (in-memory fake) and the background poller is removed for endpoint tests (kept real, at 1s polling, in a separate Pipeline collection). Guarantees zero AssemblyAI cost while testing the actual FastEndpoints/Dapper/DbInitializer stack.
+11. **Env-var config injection in the test factory (not ConfigureAppConfiguration):** Program.cs reads connection string/JWT/storage from `builder.Configuration` before `Build()`, so overrides must be `__`-delimited environment variables set before the factory creates the host. Side benefit: env vars outrank user-secrets, so a developer's real AssemblyAI key can never leak into tests.
+12. **Playwright pixel baselines + structural assertions (not visual-diff SaaS):** e2e guards menus/layout/style with committed Chromium-on-Linux screenshots AND computed-style/DOM assertions. The full stack is orchestrated by `app/e2e/start-stack.mjs` (fixed ports 54330/5090/5190) through Playwright's `webServer` hook; a `workflow_dispatch` baseline-regeneration fallback handles CI rendering drift.
 
 ## Common Gotchas
 
@@ -237,6 +277,10 @@ When deploying (e.g. a systemd unit, container, or platform env config), set `As
 - **AddViteApp working dir:** `AddViteApp("frontend", "../../app")` is relative to the AppHost project dir, so it resolves to the repo-root `app/`.
 - **Class libraries aren't resources:** Only the executable API project gets `AddProject`. Don't add Core/Infrastructure as resources (they aren't runnable and produce ASPIRE004 warnings).
 - **QLayout required:** `QPage` components must be descendants of `QLayout`. `App.vue` wraps `<router-view>` in `<q-layout><q-page-container>`.
+- **Quasar accessible names in Playwright:** when a `q-btn` has both `label` text and `aria-label`, the aria-label WINS as the accessible name — nav buttons read "Log in"/"Log out"/"Admin Dashboard" (visible text: Login/Logout/Admin) and sermon-admin action buttons read "Start AI transcription for this sermon" etc. Use `getByRole(..., { name: <aria-label> })` for clicks/counts and `toHaveText([...])` for visible text. The login form's two inputs both expose `role=textbox` — select by `getByLabel('Username'/'Password')`.
+- **NavMenu renders TWO logo `<img>`s** (`lt-md` toolbar-title + `gt-sm` link); one is always CSS-hidden. Playwright needs `.locator('visible=true')` to avoid strict-mode violations.
+- **Duplicate `id="main"` (known a11y bug):** App.vue wraps content in `<main id="main" class="main-content">` and HomeView renders its own `<main id="main" class="home-page">` — nested mains with duplicate ids. Also, `<q-drawer>`'s `:aria-hidden` binding never reaches the rendered `<aside>`. Tests document the current behavior; fix separately.
+- **Orphaned e2e stacks:** if an e2e run crashes hard, the fixed ports may stay occupied — clean up with `docker rm -f churchwebsite-e2e-pg-54330` and kill the leftover `dotnet`/`vite` processes before re-running (start-stack.mjs refuses to start on occupied ports by design).
 - **Vue Router dynamic route order:** `/:slug` must be AFTER all explicit routes (`/login`, `/admin`, etc.).
 - **Node version:** Requires Node 22+ for latest Vite/Quasar packages.
 - **Dapper + snake_case:** Always enable `MatchNamesWithUnderscores` or properties won't map.
