@@ -1,0 +1,80 @@
+# Dependabot version-update configuration.
+#
+# Security-update PRs (for Dependabot alerts) are driven separately by the
+# repo's "Dependabot security updates" setting; this file adds routine VERSION
+# updates so dependencies don't drift far enough to need bulk fixes like the
+# 19-alert cleanup in fix/npm-high-severity-advisories.
+#
+# Every Dependabot PR is validated by the Tests workflow
+# (.github/workflows/tests.yml): frontend typecheck+build, the 122-test API
+# integration suite, and the 85-test Playwright e2e suite with committed pixel
+# baselines — a dependency update that changes UI/behavior fails CI.
+#
+# NOTE on @playwright/test bumps: Playwright minors often ship a new Chromium
+# build, which can shift pixel rendering and fail the e2e baselines. That is
+# the safety net working — refresh baselines via the Tests workflow's
+# workflow_dispatch "regenerate_e2e_baselines" run, then push the downloaded
+# artifact to the Dependabot PR branch (pushing to Dependabot branches is
+# allowed and keeps the same PR).
+version: 2
+updates:
+  # Vue/Vite frontend (app/package.json + package-lock.json)
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    labels:
+      - dependencies
+      - javascript
+    groups:
+      # One PR for all non-breaking dev-tooling updates (vite, typescript, playwright, ...)
+      dev-tooling:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+      # One PR for non-breaking runtime updates (vue, quasar, axios, ...)
+      runtime-minor-patch:
+        dependency-type: production
+        update-types:
+          - minor
+          - patch
+    # Major updates intentionally arrive as individual PRs (potentially
+    # breaking — review deliberately; the e2e baselines catch visual fallout).
+
+  # .NET backend (server/src/**, server/tests/**, AppHost)
+  - package-ecosystem: nuget
+    directory: /server
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    labels:
+      - dependencies
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # v8+ moved off Apache-2.0; the test suite deliberately pins 7.x.
+      - dependency-name: FluentAssertions
+        update-types:
+          - version-update:semver-major
+
+  # CI supply chain (.github/workflows/*.yml)
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    groups:
+      actions-minor-patch:
+        update-types:
+          - minor
+          - patch
