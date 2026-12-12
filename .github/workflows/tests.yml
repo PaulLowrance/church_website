@@ -1,0 +1,128 @@
+name: Tests
+
+on:
+  pull_request:
+    paths-ignore: ['**.md']
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+    inputs:
+      regenerate_e2e_baselines:
+        description: 'Regenerate e2e screenshot baselines (uploads an artifact instead of enforcing them)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-build:
+    name: Frontend typecheck + build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: app
+
+      # vue-tsc -b && vite build — catches TypeScript breakage from dependency updates.
+      - name: Build
+        run: npm run build
+        working-directory: app
+
+  api-integration-tests:
+    name: API integration tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # Testcontainers spins up a throwaway PostgreSQL 16 container per fixture.
+      # AssemblyAI is faked in-process — no external calls, no secrets needed.
+      - name: Run integration tests
+        run: dotnet test server/tests/ChurchWebsite.Api.IntegrationTests -c Release --logger "trx;LogFileName=api-integration.trx"
+
+      - name: Upload test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-integration-test-results
+          path: server/tests/ChurchWebsite.Api.IntegrationTests/TestResults/
+          retention-days: 14
+
+  e2e-tests:
+    name: UI e2e tests (Playwright)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: app
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+        working-directory: app
+
+      # The Playwright webServer hook (e2e/start-stack.mjs) boots the full stack:
+      # throwaway Postgres container + real API (AssemblyAI blanked/dead-URL'd)
+      # + Vite dev server. Baselines were generated on ubuntu + pinned Chromium,
+      # matching this runner.
+      - name: Run e2e tests
+        if: ${{ !inputs.regenerate_e2e_baselines }}
+        run: npm run test:e2e
+        working-directory: app
+
+      # Fallback for rendering drift between local and CI: regenerate the
+      # baselines on the runner and download the artifact to commit.
+      - name: Regenerate e2e baselines
+        if: ${{ inputs.regenerate_e2e_baselines }}
+        run: npm run test:e2e:update || true
+        working-directory: app
+
+      - name: Upload regenerated baselines
+        if: ${{ always() && inputs.regenerate_e2e_baselines }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-baselines
+          path: app/e2e/*-snapshots/
+          retention-days: 30
+          overwrite: true
+
+      - name: Upload Playwright report and stack logs on failure
+        if: ${{ failure() && !inputs.regenerate_e2e_baselines }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            app/playwright-report/
+            app/test-results/
+            app/e2e/.artifacts/logs/
+          retention-days: 14
