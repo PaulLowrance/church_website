@@ -4,6 +4,9 @@
     <Project Path="src/ChurchWebsite.Core/ChurchWebsite.Core.csproj" />
     <Project Path="src/ChurchWebsite.Infrastructure/ChurchWebsite.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ChurchWebsite.Api.IntegrationTests/ChurchWebsite.Api.IntegrationTests.csproj" />
+  </Folder>
   <Project Path="ChurchWebsite.AppHost/ChurchWebsite.AppHost.csproj" />
   <Project Path="ChurchWebsite.ServiceDefaults/ChurchWebsite.ServiceDefaults.csproj" />
 </Solution>
