@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:e2e": "playwright test",
+    "test:e2e:update": "playwright test --update-snapshots",
+    "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
     "@quasar/extras": "^1.18.0",
@@ -19,6 +22,7 @@
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@quasar/vite-plugin": "^1.11.0",
     "@types/node": "^24.12.3",
     "@vitejs/plugin-vue": "^6.0.6",

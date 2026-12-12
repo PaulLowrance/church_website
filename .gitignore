@@ -6,6 +6,13 @@
 app/node_modules/
 app/dist/
 
+# Playwright e2e (baselines under app/e2e/*-snapshots/ ARE committed)
+app/test-results/
+app/playwright-report/
+app/blob-report/
+app/playwright/.cache/
+app/e2e/.artifacts/
+
 # IDE
 .vscode/
 .idea/
