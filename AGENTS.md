@@ -284,6 +284,7 @@ When deploying (e.g. a systemd unit, container, or platform env config), set `As
 - **Vue Router dynamic route order:** `/:slug` must be AFTER all explicit routes (`/login`, `/admin`, etc.).
 - **Node version:** Requires Node 22+ for latest Vite/Quasar packages.
 - **Dapper + snake_case:** Always enable `MatchNamesWithUnderscores` or properties won't map.
+- **Postgres version is pinned in THREE places:** `docker-compose.yml`, `app/e2e/start-stack.mjs`, and `server/tests/.../Fixtures.cs` (Testcontainers `WithImage`) all use `postgres:16`. The tag floats at patch level (16.x CVE fixes arrive on any container re-create, incl. every CI run), but a **major** bump (16→17) must be edited in all three together and validated deliberately — engine majors are an infrastructure decision, never automated. There are **no Dockerfiles in this repo**, so Dependabot's `docker` ecosystem is intentionally absent from `.github/dependabot.yml`; container/DB engine versions are not tracked by Dependabot at all. The .NET SDK likewise isn't a tracked ecosystem — it stays current via the floating `10.0.x` in all workflows + self-contained publishes. NuGet *packages* (Npgsql driver included) and their security advisories ARE covered by the `nuget` ecosystem + repo-level Dependabot security updates.
 - **AssemblyAI docs change often:** Before writing AssemblyAI code, read https://www.assemblyai.com/docs/agent-instructions.md and https://www.assemblyai.com/docs/llms.txt. Don't rely on memorized parameter names.
 
 ## Code Style
