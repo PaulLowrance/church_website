@@ -25,7 +25,12 @@ public class AssemblyAITranscriptionService(
     private string[] SpeechModels => configuration.GetSection("AssemblyAI:SpeechModels").Get<string[]>()
         ?? ["universal-3-5-pro", "universal-2"];
 
-    private string LlmModel => configuration["AssemblyAI:LlmModel"] ?? "gpt-5-mini";
+    private string LlmModel => configuration["AssemblyAI:LlmModel"] ?? "gpt-6-luna";
+
+    // Gateway-side backup model, tried automatically on provider 5xx/429/unavailability.
+    // NOTE: a 400 (e.g. a retired model id) does NOT trigger fallbacks — keep LlmModel current.
+    // Set to an empty string to disable. See https://www.assemblyai.com/docs/llm-gateway/fallback
+    private string LlmFallbackModel => configuration["AssemblyAI:LlmFallbackModel"] ?? "gemini-2.5-flash-lite";
 
     private string SummaryPrompt => configuration["AssemblyAI:SummaryPrompt"]
         ?? "Write a concise, reverent 2-4 sentence summary of this sermon transcript for a church podcast episode description. Reflect the main theme and any key scripture references. Plain prose, no markdown.";
@@ -91,16 +96,21 @@ public class AssemblyAITranscriptionService(
             throw new InvalidOperationException("AssemblyAI:ApiKey is not configured.");
         }
 
-        var payload = new
+        var payload = new Dictionary<string, object>
         {
-            model = LlmModel,
-            messages = new[]
+            ["model"] = LlmModel,
+            ["messages"] = new[]
             {
                 new { role = "system", content = SummaryPrompt },
                 new { role = "user", content = transcriptText }
             },
-            max_tokens = MaxSummaryTokens
+            ["max_tokens"] = MaxSummaryTokens
         };
+
+        if (!string.IsNullOrWhiteSpace(LlmFallbackModel))
+        {
+            payload["fallbacks"] = new[] { new { model = LlmFallbackModel } };
+        }
 
         using var client = CreateClient();
         using var response = await client.PostAsJsonAsync($"{LlmGatewayUrl}/v1/chat/completions", payload, ct);
@@ -140,6 +150,13 @@ public class AssemblyAITranscriptionService(
         var content = ExtractContent(message);
         if (!string.IsNullOrWhiteSpace(content))
         {
+            // The response `model` field reflects the model that actually served the request
+            // (differs from LlmModel when a fallback was used). AssemblyAI support asks for
+            // request_id + model when troubleshooting, so log both on every call.
+            var servedModel = result.TryGetProperty("model", out var sm) ? sm.GetString() : null;
+            logger.LogInformation(
+                "LLM Gateway summary succeeded (requested {RequestedModel}, served by {ServedModel}, request_id {RequestId})",
+                LlmModel, servedModel ?? "unknown", requestId ?? "unknown");
             return content.Trim();
         }
 
