@@ -285,6 +285,7 @@ When deploying (e.g. a systemd unit, container, or platform env config), set `As
 - **Node version:** Requires Node 22+ for latest Vite/Quasar packages.
 - **Dapper + snake_case:** Always enable `MatchNamesWithUnderscores` or properties won't map.
 - **AssemblyAI docs change often:** Before writing AssemblyAI code, read https://www.assemblyai.com/docs/agent-instructions.md and https://www.assemblyai.com/docs/llms.txt. Don't rely on memorized parameter names.
+- **LLM Gateway model IDs get retired (caused a prod outage 2026-12-14):** `gpt-5-mini` hit its retirement date (2026-12-11) and the Gateway began rejecting it with `400 {"metadata":{"errors":["model gpt-5-mini is not supported"]}}` → episodes stuck at `summary_status=error`. Current model: `gpt-6-luna` with `gemini-2.5-flash-lite` as `AssemblyAI:LlmFallbackModel`. Check retirement dates at https://www.assemblyai.com/docs/llm-gateway/available-models before relying on a model id. The Gateway's `fallbacks` array covers provider 5xx/429/outages but **NOT 400s** — a retired model must be swapped in config. Prod gotcha: `/opt/church-website/server/appsettings.Production.json` is excluded from rsync, so repo config changes do NOT reach prod — edit that file on the server (or set `AssemblyAI__LlmModel` on the systemd unit), `sudo systemctl restart church-website-api`, then hit **Retry Summary** for failed episodes. Diagnose via `sudo journalctl -u church-website-api | grep "LLM Gateway"` (the fail-path logs the full response body + request_id).
 
 ## Code Style
 
@@ -315,7 +316,7 @@ The application is designed to be deployed for any church or small organization 
 - **Church name:** `Site:ChurchName` in `appsettings.json` (returned by `GET /api/site-info`)
 - **Podcast metadata:** `Podcast:Title`, `Podcast:Description`, `Podcast:Author`, `Podcast:BaseUrl` in `appsettings.json`
 - **Storage paths:** `Storage:AudioPath`, `Storage:PublicPath`, `Storage:ImagesPath`, `Storage:ImagesPublicPath`, `Storage:TranscriptPath`, and `Storage:TranscriptPublicPath` in `appsettings.json`
-- **Transcription:** `AssemblyAI:ApiKey` (secret, env var), `AssemblyAI:BaseUrl`, `AssemblyAI:LlmGatewayUrl`, `AssemblyAI:LlmModel`, `AssemblyAI:SummaryPrompt` in `appsettings.json`
+- **Transcription:** `AssemblyAI:ApiKey` (secret, env var), `AssemblyAI:BaseUrl`, `AssemblyAI:LlmGatewayUrl`, `AssemblyAI:LlmModel`, `AssemblyAI:LlmFallbackModel`, `AssemblyAI:SummaryPrompt` in `appsettings.json`
 - **Database connection:** `ConnectionStrings:DefaultConnection` in `appsettings.json`
 
 When onboarding a new church, only `appsettings.json` (or environment-specific overrides) need to be updated. No frontend or backend code should be modified for rebranding.
