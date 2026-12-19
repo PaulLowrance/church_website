@@ -97,7 +97,8 @@ public class PodcastEpisodeFilterTests(ApiFixture fixture) : ApiTestBase(fixture
     [Fact]
     public async Task SpeakerFilter_MatchesRawSpeakerNameExactly()
     {
-        // The sidebar radio values are speakerDisplay strings, but the API matches speaker_name.
+        // The sidebar radio VALUES are raw speakerName strings (labels show speakerDisplay),
+        // and the API exact-matches speaker_name — display forms must not be sent (#46).
         (await ListTitlesAsync("?speaker=John%20Miller")).Should().Equal("The Shepherd's Voice", "Baptism of Christ");
         (await ListTitlesAsync("?speaker=Elder.%20John%20Miller")).Should().BeEmpty();
         (await ListTitlesAsync("?speaker=James%20Parker")).Should().Equal("Strength in Weakness");
