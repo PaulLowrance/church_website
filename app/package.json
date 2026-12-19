@@ -12,7 +12,7 @@
     "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
-    "@quasar/extras": "^1.18.0",
+    "@quasar/extras": "^2.1.0",
     "@unhead/vue": "^3.5.5",
     "axios": "^1.16.1",
     "marked": "^18.4.2",
