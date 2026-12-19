@@ -13,9 +13,9 @@
   },
   "dependencies": {
     "@quasar/extras": "^1.18.0",
-    "@unhead/vue": "^3.3.2",
+    "@unhead/vue": "^3.5.5",
     "axios": "^1.16.1",
-    "marked": "^18.0.4",
+    "marked": "^18.4.2",
     "pinia": "^3.0.4",
     "quasar": "^2.36.0",
     "vue": "^3.5.34",
