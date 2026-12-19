@@ -43,6 +43,20 @@ updates:
           - patch
     # Major updates intentionally arrive as individual PRs (potentially
     # breaking — review deliberately; the e2e baselines catch visual fallout).
+    ignore:
+      # TypeScript 7 is the Go-native rewrite: the npm package ships native
+      # binaries and no longer exports ./lib/tsc (the JS compiler). vue-tsc
+      # boots by require.resolve('typescript/lib/tsc') and patching that JS
+      # compiler, so `npm run build` (vue-tsc -b) crashes with
+      # ERR_PACKAGE_PATH_NOT_EXPORTED — verified through vue-tsc 3.4.3 and
+      # typescript 7.1.2 (see PR #62). vue-tsc's peer range (>=5.0.0) is too
+      # loose for Dependabot to catch this. Native support is gated on the
+      # TypeScript content-mapper API (vuejs/language-tools#5381); remove this
+      # ignore once a vue-tsc release consumes TS 7 directly. 6.x patch/minor
+      # updates keep flowing via the dev-tooling group.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
 
   # .NET backend (server/src/**, server/tests/**, AppHost)
   - package-ecosystem: nuget
