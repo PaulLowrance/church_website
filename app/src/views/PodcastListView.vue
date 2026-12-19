@@ -11,6 +11,7 @@ const SITE_NAME = 'Brentwood Hills Primitive Baptist Church'
 interface PodcastEpisode {
   id: string
   title: string
+  speakerName: string
   speakerDisplay: string
   description: string | null
   scripture: string | null
@@ -84,10 +85,14 @@ const allSeries = computed(() => {
   return Array.from(set).sort((a, b) => a.localeCompare(b))
 })
 
+// The API filters on the raw speaker_name column, so the radio value must be
+// speakerName; speakerDisplay ("Elder. John Miller") is only the visible label.
+// Sending the display form returned zero results for titled speakers (#46).
 const allSpeakers = computed(() => {
-  const set = new Set<string>()
-  episodes.value.forEach(e => set.add(e.speakerDisplay))
-  return Array.from(set).sort((a, b) => a.localeCompare(b))
+  const byName = new Map<string, string>()
+  episodes.value.forEach(e => { if (!byName.has(e.speakerName)) byName.set(e.speakerName, e.speakerDisplay) })
+  return Array.from(byName, ([name, display]) => ({ name, display }))
+    .sort((a, b) => a.display.localeCompare(b.display))
 })
 
 const allScriptures = computed(() => {
@@ -237,14 +242,14 @@ onMounted(() => {
             <details class="filter-group">
               <summary class="filter-group__summary">Speaker</summary>
               <div class="filter-group__options">
-                <label v-for="speaker in allSpeakers" :key="speaker" class="filter-option">
+                <label v-for="speaker in allSpeakers" :key="speaker.name" class="filter-option">
                   <input
                     v-model="filters.speaker"
                     type="radio"
                     name="speaker"
-                    :value="speaker"
+                    :value="speaker.name"
                   />
-                  <span>{{ speaker }}</span>
+                  <span>{{ speaker.display }}</span>
                 </label>
               </div>
             </details>
@@ -415,9 +420,9 @@ onMounted(() => {
             <details class="filter-group">
               <summary class="filter-group__summary">Speaker</summary>
               <div class="filter-group__options">
-                <label v-for="speaker in allSpeakers" :key="speaker" class="filter-option">
-                  <input v-model="filters.speaker" type="radio" name="speaker" :value="speaker" />
-                  <span>{{ speaker }}</span>
+                <label v-for="speaker in allSpeakers" :key="speaker.name" class="filter-option">
+                  <input v-model="filters.speaker" type="radio" name="speaker" :value="speaker.name" />
+                  <span>{{ speaker.display }}</span>
                 </label>
               </div>
             </details>
