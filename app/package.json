@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
-    "@quasar/vite-plugin": "^1.11.0",
+    "@quasar/vite-plugin": "^2.0.2",
     "@types/node": "^24.12.3",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vue/tsconfig": "^0.9.1",
