@@ -158,11 +158,25 @@ test.describe('sermon list — filters', () => {
     await expect(page.locator('.sermon-card__title')).toHaveText(['Baptism of Christ'])
   })
 
+  test('speaker filter matches titled speakers via the raw name value', async ({ page }) => {
+    // Regression guard for #46: the radio VALUE is speakerName ("John Miller") —
+    // what the API exact-matches on speaker_name — while the visible LABEL stays
+    // speakerDisplay ("Elder. John Miller"). Previously the display form was sent
+    // as ?speaker and titled speakers returned zero results.
+    const sidebar = page.locator('aside.filter-sidebar')
+    const speakerGroup = sidebar.locator('details.filter-group', { has: page.locator('summary:text-is("Speaker")') })
+    await speakerGroup.locator('summary').click()
+
+    const option = speakerGroup.locator('.filter-option', { hasText: 'Elder. John Miller' })
+    await expect(option.locator('span')).toHaveText('Elder. John Miller')
+    await expect(option.locator('input[type="radio"]')).toHaveValue('John Miller')
+    await option.locator('input[type="radio"]').check()
+    await sidebar.locator('button.filter-submit').click()
+
+    await expect(page.locator('.sermon-card__title')).toHaveText(["The Shepherd's Voice", 'Baptism of Christ'])
+  })
+
   test('speaker filter matches plain (untitled) speaker names', async ({ page }) => {
-    // KNOWN API/UI MISMATCH (documented, not asserted as correct): the sidebar
-    // sends speakerDisplay ("Elder. John Miller") but the API matches
-    // speaker_name exactly, so titled speakers return zero results. Only the
-    // untitled speaker works end-to-end today.
     const sidebar = page.locator('aside.filter-sidebar')
     await sidebar.locator('details.filter-group', { has: page.locator('summary:text-is("Speaker")') }).locator('summary').click()
     await sidebar.locator('.filter-option', { hasText: 'James Parker' }).locator('input[type="radio"]').check()
