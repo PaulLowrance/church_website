@@ -89,7 +89,7 @@ Two suites guard against regressions (especially from agentic dependency/securit
 dotnet test server/tests/ChurchWebsite.Api.IntegrationTests
 ```
 
-- xUnit + FluentAssertions (pinned 7.2.0, Apache-2.0) + `WebApplicationFactory<Program>` + Testcontainers PostgreSQL 16 (a throwaway container per fixture; SSH.NET pinned 2026.0.1 over the vulnerable transitive).
+- xUnit + FluentAssertions (pinned 7.2.0, Apache-2.0) + `WebApplicationFactory<Program>` + Testcontainers PostgreSQL 16 (a throwaway container per fixture; SSH.NET pinned 2026.0.1 over the vulnerable transitive; likewise `Microsoft.Bcl.Cryptography` pinned 10.0.16 in Infrastructure over the vulnerable 10.0.2 transitive via `Microsoft.IdentityModel.Tokens` — CVE-2026-128145, ships to prod).
 - `ChurchWebsiteApiFactory` swaps `ITranscriptionService` for `FakeTranscriptionService`, points AssemblyAI URLs at the dead port `http://127.0.0.1:9`, overrides the key via env var, and redirects storage to temp dirs.
 - **Config overrides are applied as `__`-delimited process environment variables, not `ConfigureAppConfiguration`** — Program.cs reads the connection string, JWT, and storage paths from `builder.Configuration` BEFORE `Build()`, where configure callbacks haven't run yet. Env vars also load after user-secrets, so a real local AssemblyAI key can never leak into a test run.
 - Two collections: `Api` (background poller removed → deterministic endpoint tests) and `Pipeline` (real `TranscriptionProcessingService` polling at 1s against the fake). Parallelization disabled; DB reset + uploads cleaned + fake reset before every test.
