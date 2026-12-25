@@ -57,6 +57,20 @@ updates:
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
+      # Dart Sass 2.x is a breaking major (global color functions like
+      # darken()/lighten() removed, `/` is now a list separator, not division)
+      # and the toolchain isn't ready for it: Vite still declares
+      # peerOptional sass@"^1.70.0" (verified through vite 8.4.6), so a 2.x pin
+      # makes `npm ci` fail with ERESOLVE in both frontend CI jobs (PR #93),
+      # and Quasar itself develops against sass-embedded ^1.x — our Quasar
+      # .sass sources would be compiled by an untested engine. sass is a
+      # build-only devDependency with no advisory driving the bump; 1.109.0 is
+      # the current 1.x. Remove this ignore once Vite's peer range accepts
+      # sass ^2 and Quasar ships Sass 2 support. 1.x minor/patch updates keep
+      # flowing via the dev-tooling group.
+      - dependency-name: sass
+        update-types:
+          - version-update:semver-major
 
   # .NET backend (server/src/**, server/tests/**, AppHost)
   - package-ecosystem: nuget
