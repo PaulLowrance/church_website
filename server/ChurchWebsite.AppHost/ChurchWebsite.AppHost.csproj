@@ -15,7 +15,9 @@
     <ItemGroup>
       <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.0.2" />
       <PackageReference Include="Aspire.Hosting.JavaScript" Version="17.0.2" />
+      <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.1" />
       <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" />
+      <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.1" />
       <PackageReference Include="Npgsql" Version="11.0.0" />
     </ItemGroup>
 
