@@ -9,7 +9,7 @@
   <ItemGroup>
     <PackageReference Include="FastEndpoints" Version="9.0.0" />
     <PackageReference Include="FastEndpoints.Security" Version="9.0.0" />
-    <PackageReference Include="FastEndpoints.Swagger" Version="8.3.0" />
+    <PackageReference Include="FastEndpoints.Swagger" Version="9.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
   </ItemGroup>
